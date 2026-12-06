@@ -33,6 +33,26 @@ class MainActivity : Activity() {
    val message=names.joinToString("\n") { name -> "$name: " + if(java.io.File(filesDir,"$name.png").exists()) "Imported" else "Missing" }
    android.app.AlertDialog.Builder(this).setTitle("Reference checklist").setMessage(message + "\n\nUse tightly cropped images from your landscape game screen. Restart capture after importing.").setPositiveButton("OK",null).show()
   }
+  button("Manage tree targets") {
+   val prefs=getSharedPreferences("tree_targets",MODE_PRIVATE)
+   val targets=prefs.getString("names","")!!.split("\n").filter { it.isNotBlank() }.toMutableList()
+   val field=EditText(this).apply { hint="Tree label or landmark" }
+   val panel=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; addView(field) }
+   val list=TextView(this).apply { text=targets.joinToString("\n").ifBlank { "No saved targets" } }
+   panel.addView(list)
+   val add=Button(this).apply { text="Add target"; setOnClickListener {
+    val name=field.text.toString().trim().replace("\n"," ").take(80)
+    if(name.isNotBlank() && name !in targets && targets.size<20) { targets.add(name); prefs.edit().putString("names",targets.joinToString("\n")).apply(); list.text=targets.joinToString("\n"); field.text.clear() }
+   } }
+   panel.addView(add)
+   val remove=Button(this).apply { text="Remove target"; setOnClickListener {
+    if(targets.isNotEmpty()) android.app.AlertDialog.Builder(this@MainActivity).setItems(targets.toTypedArray()) { _, index -> targets.removeAt(index); prefs.edit().putString("names",targets.joinToString("\n")).apply(); list.text=targets.joinToString("\n").ifBlank { "No saved targets" } }.show()
+   } }
+   panel.addView(remove)
+   var index=0
+   panel.addView(Button(this).apply { text="Next target"; setOnClickListener { if(targets.isNotEmpty()) { index%=targets.size; Toast.makeText(this@MainActivity,targets[index],Toast.LENGTH_SHORT).show(); index++ } } })
+   android.app.AlertDialog.Builder(this).setTitle("Manual tree targets").setView(panel).setPositiveButton("Done",null).show()
+  }
   setContentView(ScrollView(this).apply { addView(layout) })
  }
  private fun importReference(code:Int) {
