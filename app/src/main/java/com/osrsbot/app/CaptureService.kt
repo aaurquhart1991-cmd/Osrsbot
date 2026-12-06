@@ -21,6 +21,7 @@ class CaptureService : Service() {
  private var inventoryMode = false
  private val references = mutableListOf<ItemRecognizer.Reference>()
  private var lastScan = 0L
+ private val tracker = SessionTracker()
  private fun scanItems(image: android.media.Image): String {
   if(references.isEmpty()) return "No reference images installed"
   val plane = image.planes[0]
@@ -32,7 +33,8 @@ class CaptureService : Service() {
    val frame = android.graphics.Bitmap.createBitmap(padded,0,0,image.width,image.height)
    try {
     val slots = ItemRecognizer.recognize(frame,references)
-    return ItemRecognizer.counts(slots).entries.joinToString("\n") { it.key + ": " + it.value } + "\nUnknown: " + slots.count { it.name == null }
+    val progress = tracker.update(slots,"logs")
+    return ItemRecognizer.counts(slots).entries.joinToString("\n") { it.key + ": " + it.value } + "\nUnknown: " + progress.unknown + "\nObserved log increases: " + progress.observedIncreases + "\nSession: " + progress.seconds + "s\n" + if(progress.recognized == 28) "All slots recognized" else "Inventory capacity unverified"
    } finally { if(frame !== padded) frame.recycle() }
   } finally { padded.recycle() }
  }
@@ -65,8 +67,8 @@ class CaptureService : Service() {
     val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8,8,8,8); setBackgroundColor(0xdd222222.toInt()) }
     label = TextView(this).apply { text = "Capture active"; setTextColor(-1) }
     panel.addView(label)
-    panel.addView(Button(this).apply { text = "Inventory scan off"; setOnClickListener { inventoryMode = !inventoryMode; text = if(inventoryMode) "Inventory scan on" else "Inventory scan off" } })
-    panel.addView(Button(this).apply { text = "Pause"; setOnClickListener { paused = !paused; text = if(paused) "Resume" else "Pause"; label?.text = if(paused) "Paused" else "Capture active" } })
+    panel.addView(Button(this).apply { text = "Inventory scan off"; setOnClickListener { inventoryMode = !inventoryMode; tracker.resetBaseline(); text = if(inventoryMode) "Inventory scan on" else "Inventory scan off" } })
+    panel.addView(Button(this).apply { text = "Pause"; setOnClickListener { paused = !paused; tracker.resetBaseline(); text = if(paused) "Resume" else "Pause"; label?.text = if(paused) "Paused" else "Capture active" } })
     panel.addView(Button(this).apply { text = "Stop"; setOnClickListener { stopSelf() } })
     val params = WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; y = 100 }
     wm.addView(panel,params); overlay = panel
