@@ -27,6 +27,11 @@ class MainActivity : Activity() {
   button("Import logs reference") { importReference(52) }
   button("Import standing tree reference") { importReference(53) }
   button("Import stump reference") { importReference(54) }
+  button("Reference image status") {
+   val names=listOf("axe","logs","tree","stump")
+   val message=names.joinToString("\n") { name -> "$name: " + if(java.io.File(filesDir,"$name.png").exists()) "Imported" else "Missing" }
+   android.app.AlertDialog.Builder(this).setTitle("Reference checklist").setMessage(message + "\n\nUse tightly cropped images from your landscape game screen. Restart capture after importing.").setPositiveButton("OK",null).show()
+  }
   setContentView(ScrollView(this).apply { addView(layout) })
  }
  private fun importReference(code:Int) {
