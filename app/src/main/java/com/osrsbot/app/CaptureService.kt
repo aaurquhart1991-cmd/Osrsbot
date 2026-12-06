@@ -91,11 +91,11 @@ class CaptureService : Service() {
     label = TextView(this).apply { text = "Capture active"; setTextColor(-1) }
     panel.addView(label)
     panel.addView(Button(this).apply { text = "World scan off"; setOnClickListener { worldMode = !worldMode; text = if(worldMode) "World scan on" else "World scan off" } })
-    panel.addView(Button(this).apply { text = "Inventory scan off"; setOnClickListener { inventoryMode = !inventoryMode; analysisHandler.post { tracker.resetBaseline() }; text = if(inventoryMode) "Inventory scan on" else "Inventory scan off" } })
+    panel.addView(Button(this).apply { text = "Inventory off"; setOnClickListener { inventoryMode = !inventoryMode; analysisHandler.post { tracker.resetBaseline() }; text = if(inventoryMode) "Inventory on" else "Inventory off" } })
     panel.addView(Button(this).apply { text = "Pause"; setOnClickListener { paused = !paused; analysisHandler.post { tracker.resetBaseline() }; text = if(paused) "Resume" else "Pause"; label?.text = if(paused) "Paused" else "Capture active" } })
     panel.addView(Button(this).apply { text = "Stop"; setOnClickListener { stopSelf() } })
-    val params = WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; y = 100 }
-    val header = TextView(this).apply { text = "OSRS Assistant · Drag"; setTextColor(-1); setPadding(12,16,12,16) }
+    val params = WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; x = metrics.widthPixels / 2; y = 8 }
+    val header = TextView(this).apply { text = "Assistant · Drag"; setTextColor(-1); setPadding(12,16,12,16) }
     panel.addView(header,0)
     val interval = Button(this).apply { text = "Scan: " + scanInterval/1000 + "s"; setOnClickListener { scanInterval = when(scanInterval) { 3000L -> 5000L; 5000L -> 10000L; else -> 3000L }; getSharedPreferences("assistant",MODE_PRIVATE).edit().putLong("scanInterval",scanInterval).apply(); text = "Scan: " + scanInterval/1000 + "s" } }
     panel.addView(interval)
@@ -115,6 +115,22 @@ class CaptureService : Service() {
       else -> false
      }
     }
+    val density = resources.displayMetrics.density
+    fun dp(n:Int) = (n*density).toInt()
+    params.width = dp(150)
+    for(i in 0 until panel.childCount) {
+     val child = panel.getChildAt(i)
+     if(child is TextView) { child.textSize = 11f; child.setPadding(dp(3),dp(2),dp(3),dp(2)) }
+     if(child is Button) {
+      child.isAllCaps = false
+      child.minimumHeight = 0
+      child.minHeight = 0
+      child.minimumWidth = 0
+      child.minWidth = 0
+      child.layoutParams = LinearLayout.LayoutParams(-1,dp(32))
+     }
+    }
+    panel.setPadding(dp(3),dp(3),dp(3),dp(3))
     wm.addView(panel,params); overlay = panel
    }
   } catch(e: Exception) { stopSelf() }
