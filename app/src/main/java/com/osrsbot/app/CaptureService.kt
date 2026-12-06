@@ -18,6 +18,7 @@ class CaptureService : Service() {
  private var overlay: LinearLayout? = null
  private var frames = 0L
  private var paused = false
+ private var inventoryMode = false
  private var label: TextView? = null
  private val handler = Handler(Looper.getMainLooper())
  override fun onBind(intent: Intent?) = null
@@ -37,12 +38,13 @@ class CaptureService : Service() {
    val metrics = android.util.DisplayMetrics()
    wm.defaultDisplay.getRealMetrics(metrics)
    reader = ImageReader.newInstance(metrics.widthPixels,metrics.heightPixels,PixelFormat.RGBA_8888,2)
-   reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { if(!paused) { frames++; if(frames % 30L == 1L) { val summary = FrameAnalyzer.analyze(it); label?.text = "Frames: $frames\nGreen: ${summary.greenPercent}%\nGray: ${summary.grayPercent}%\nBlue: ${summary.bluePercent}%" } } } },handler)
+   reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { if(!paused) { frames++; if(frames % 30L == 1L) { val summary = FrameAnalyzer.analyze(it); val slots = if(inventoryMode) InventoryAnalyzer.sample(it) else emptyList(); label?.text = "Frames: $frames\nGreen: ${summary.greenPercent}%\nGray: ${summary.grayPercent}%\nBlue: ${summary.bluePercent}%" + if(inventoryMode) "\nSlots sampled: ${slots.size}\nMean contrast: ${slots.map { s -> s.contrast }.average().toInt()}" else "" } } } },handler)
    display = projection?.createVirtualDisplay("Local capture",metrics.widthPixels,metrics.heightPixels,metrics.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,handler)
    if(Settings.canDrawOverlays(this)) {
     val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8,8,8,8); setBackgroundColor(0xdd222222.toInt()) }
     label = TextView(this).apply { text = "Capture active"; setTextColor(-1) }
     panel.addView(label)
+    panel.addView(Button(this).apply { text = "Inventory scan off"; setOnClickListener { inventoryMode = !inventoryMode; text = if(inventoryMode) "Inventory scan on" else "Inventory scan off" } })
     panel.addView(Button(this).apply { text = "Pause"; setOnClickListener { paused = !paused; text = if(paused) "Resume" else "Pause"; label?.text = if(paused) "Paused" else "Capture active" } })
     panel.addView(Button(this).apply { text = "Stop"; setOnClickListener { stopSelf() } })
     val params = WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; y = 100 }
