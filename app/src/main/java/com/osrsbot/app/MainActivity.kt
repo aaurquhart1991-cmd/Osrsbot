@@ -20,6 +20,13 @@ class MainActivity : Activity() {
   button("Pause") { if(started != 0L) { elapsed += SystemClock.elapsedRealtime() - started; started = 0L; timer.stop(); status.text = "Paused • Resources: $count" } }
   button("Record resource") { if(started != 0L) { count++; status.text = "Active • Resources: $count" } }
   button("Stop / reset") { started = 0L; elapsed = 0L; count = 0; timer.stop(); timer.base = SystemClock.elapsedRealtime(); skills.isEnabled = true; status.text = "Ready • Resources: 0" }
+  button("Enable floating controls") { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + packageName))) }
+  button("Start screen capture") { startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(), 42) }
+  button("Stop screen capture") { stopService(android.content.Intent(this,CaptureService::class.java)) }
   setContentView(ScrollView(this).apply { addView(layout) })
+ }
+ override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+  super.onActivityResult(requestCode,resultCode,data)
+  if(requestCode == 42 && resultCode == RESULT_OK && data != null) startForegroundService(android.content.Intent(this,CaptureService::class.java).putExtra("result",resultCode).putExtra("data",data))
  }
 }
