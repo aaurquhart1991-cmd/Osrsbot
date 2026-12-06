@@ -17,11 +17,14 @@ class CaptureService : Service() {
  private var reader: ImageReader? = null
  private var overlay: LinearLayout? = null
  private var frames = 0L
- private var paused = false
- private var inventoryMode = false
+ @Volatile private var paused = false
+ @Volatile private var stopping = false
+ private val worker = HandlerThread("CaptureAnalysis").apply { start() }
+ private val analysisHandler = Handler(worker.looper)
+ @Volatile private var inventoryMode = false
  private val references = mutableListOf<ItemRecognizer.Reference>()
  private var lastScan = 0L
- private var worldMode = false
+ @Volatile private var worldMode = false
  private val worldReferences = mutableMapOf<String,android.graphics.Bitmap>()
  private val tracker = SessionTracker()
  private fun scanItems(image: android.media.Image): String {
@@ -65,15 +68,29 @@ class CaptureService : Service() {
    val metrics = android.util.DisplayMetrics()
    wm.defaultDisplay.getRealMetrics(metrics)
    reader = ImageReader.newInstance(metrics.widthPixels,metrics.heightPixels,PixelFormat.RGBA_8888,2)
-   reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { if(!paused) { frames++; if(frames % 30L == 1L) { val summary = FrameAnalyzer.analyze(it); val slots = if(inventoryMode) InventoryAnalyzer.sample(it) else emptyList(); label?.text = "Frames: $frames\nGreen: ${summary.greenPercent}%\nGray: ${summary.grayPercent}%\nBlue: ${summary.bluePercent}%" + if(inventoryMode) "\nSlots sampled: ${slots.size}\nMean contrast: ${slots.map { s -> s.contrast }.average().toInt()}" else ""; if((inventoryMode || worldMode) && SystemClock.elapsedRealtime()-lastScan>3000) { lastScan=SystemClock.elapsedRealtime(); val result=runCatching { scanItems(it) }.getOrDefault("Recognition unavailable"); label?.append("\n"+result) } } } } },handler)
+   reader?.setOnImageAvailableListener({ source ->
+    if(!stopping) runCatching {
+     source.acquireLatestImage()?.use { image ->
+      val now = SystemClock.elapsedRealtime()
+      if(!paused && now-lastScan>=3000) {
+       lastScan=now
+       frames++
+       val summary=FrameAnalyzer.analyze(image)
+       val result=if(inventoryMode || worldMode) runCatching { scanItems(image) }.getOrDefault("Recognition unavailable") else ""
+       val message="Scan: $frames\nGreen: ${summary.greenPercent}%\nGray: ${summary.grayPercent}%\nBlue: ${summary.bluePercent}%\n$result"
+       handler.post { if(!stopping && !paused) label?.text=message }
+      }
+     }
+    }
+   },analysisHandler)
    display = projection?.createVirtualDisplay("Local capture",metrics.widthPixels,metrics.heightPixels,metrics.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,handler)
    if(Settings.canDrawOverlays(this)) {
     val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8,8,8,8); setBackgroundColor(0xdd222222.toInt()) }
     label = TextView(this).apply { text = "Capture active"; setTextColor(-1) }
     panel.addView(label)
     panel.addView(Button(this).apply { text = "World scan off"; setOnClickListener { worldMode = !worldMode; text = if(worldMode) "World scan on" else "World scan off" } })
-    panel.addView(Button(this).apply { text = "Inventory scan off"; setOnClickListener { inventoryMode = !inventoryMode; tracker.resetBaseline(); text = if(inventoryMode) "Inventory scan on" else "Inventory scan off" } })
-    panel.addView(Button(this).apply { text = "Pause"; setOnClickListener { paused = !paused; tracker.resetBaseline(); text = if(paused) "Resume" else "Pause"; label?.text = if(paused) "Paused" else "Capture active" } })
+    panel.addView(Button(this).apply { text = "Inventory scan off"; setOnClickListener { inventoryMode = !inventoryMode; analysisHandler.post { tracker.resetBaseline() }; text = if(inventoryMode) "Inventory scan on" else "Inventory scan off" } })
+    panel.addView(Button(this).apply { text = "Pause"; setOnClickListener { paused = !paused; analysisHandler.post { tracker.resetBaseline() }; text = if(paused) "Resume" else "Pause"; label?.text = if(paused) "Paused" else "Capture active" } })
     panel.addView(Button(this).apply { text = "Stop"; setOnClickListener { stopSelf() } })
     val params = WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; y = 100 }
     wm.addView(panel,params); overlay = panel
@@ -82,10 +99,11 @@ class CaptureService : Service() {
   return START_NOT_STICKY
  }
  override fun onDestroy() {
+  stopping = true
+  reader?.setOnImageAvailableListener(null,null)
   overlay?.let { getSystemService(WindowManager::class.java).removeView(it) }; overlay = null
-  display?.release(); reader?.close(); projection?.stop(); projection = null
-  worldReferences.values.forEach { it.recycle() }; worldReferences.clear()
-  references.forEach { it.bitmap.recycle() }; references.clear()
+  display?.release(); projection?.stop(); projection = null
+  analysisHandler.post { reader?.close(); worldReferences.values.forEach { it.recycle() }; worldReferences.clear(); references.forEach { it.bitmap.recycle() }; references.clear(); worker.quitSafely() }
   super.onDestroy()
  }
 }
