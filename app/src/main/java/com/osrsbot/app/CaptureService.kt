@@ -24,6 +24,7 @@ class CaptureService : Service() {
  @Volatile private var inventoryMode = false
  private val references = mutableListOf<ItemRecognizer.Reference>()
  private var lastScan = 0L
+ @Volatile private var sensitivity = 0.92f
  @Volatile private var scanInterval = 3000L
  @Volatile private var worldMode = false
  private val worldReferences = mutableMapOf<String,android.graphics.Bitmap>()
@@ -38,8 +39,8 @@ class CaptureService : Service() {
    padded.copyPixelsFromBuffer(plane.buffer)
    val frame = android.graphics.Bitmap.createBitmap(padded,0,0,image.width,image.height)
    try {
-    if(worldMode) { val observations = ResourceRecognizer.inspect(frame,worldReferences["tree"],worldReferences["stump"]); return if(worldReferences.isEmpty()) "Import tree references first" else if(observations.isEmpty()) "No confident resource match" else observations.joinToString("\n") { it.label + ": " + (it.similarity*100).toInt() + "%" } }
-    val slots = ItemRecognizer.recognize(frame,references)
+    if(worldMode) { val observations = ResourceRecognizer.inspect(frame,worldReferences["tree"],worldReferences["stump"],sensitivity); return if(worldReferences.isEmpty()) "Import tree references first" else if(observations.isEmpty()) "No confident resource match" else observations.joinToString("\n") { it.label + ": " + (it.similarity*100).toInt() + "%" } }
+    val slots = ItemRecognizer.recognize(frame,references,sensitivity)
     if(slots.size != 28) return "Inventory scan requires landscape capture"
     val progress = tracker.update(slots,"logs")
     return ItemRecognizer.counts(slots).entries.joinToString("\n") { it.key + ": " + it.value } + "\nMatched slots: " + progress.recognized + "/28\nUnverified slots: " + progress.unknown + "\nObserved log increases: " + progress.observedIncreases + "\nSession: " + progress.seconds + "s\n" + if(progress.recognized == 28) "All 28 slots matched — verify manually" else "Unverified slots may be empty or other items"
@@ -100,6 +101,7 @@ class CaptureService : Service() {
     panel.addView(header,0)
     val interval = Button(this).apply { text = "Scan: " + scanInterval/1000 + "s"; setOnClickListener { scanInterval = when(scanInterval) { 3000L -> 5000L; 5000L -> 10000L; else -> 3000L }; getSharedPreferences("assistant",MODE_PRIVATE).edit().putLong("scanInterval",scanInterval).apply(); text = "Scan: " + scanInterval/1000 + "s" } }
     panel.addView(interval)
+    panel.addView(Button(this).apply { text = "Match: 92%"; setOnClickListener { sensitivity = when(sensitivity) { 0.92f -> 0.96f; 0.96f -> 0.88f; else -> 0.92f }; text = "Match: " + kotlin.math.round(sensitivity*100).toInt() + "%"; analysisHandler.post { tracker.resetBaseline() } } })
     val collapse = Button(this).apply { text = "Collapse" }
     panel.addView(collapse,1)
     collapse.setOnClickListener {
