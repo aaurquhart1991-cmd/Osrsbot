@@ -23,10 +23,28 @@ class MainActivity : Activity() {
   button("Enable floating controls") { startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:" + packageName))) }
   button("Start screen capture") { startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager::class.java).createScreenCaptureIntent(), 42) }
   button("Stop screen capture") { stopService(android.content.Intent(this,CaptureService::class.java)) }
+  button("Import axe reference") { importReference(51) }
+  button("Import logs reference") { importReference(52) }
   setContentView(ScrollView(this).apply { addView(layout) })
+ }
+ private fun importReference(code:Int) {
+  startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply { type="image/*"; addCategory(android.content.Intent.CATEGORY_OPENABLE) },code)
  }
  override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
   super.onActivityResult(requestCode,resultCode,data)
+  if(requestCode in 51..52 && resultCode == RESULT_OK) {
+   val uri=data?.data ?: return
+   val name=if(requestCode==51) "axe" else "logs"
+   val ok=runCatching {
+    val bitmap=contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("Invalid image")
+    try {
+     require(bitmap.width in 1..256 && bitmap.height in 1..256)
+     openFileOutput("$name.png",MODE_PRIVATE).use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)) }
+    } finally { bitmap.recycle() }
+   }.isSuccess
+   Toast.makeText(this,if(ok) "Reference saved. Restart capture." else "Use a cropped image up to 256 pixels.",Toast.LENGTH_LONG).show()
+   return
+  }
   if(requestCode == 42 && resultCode == RESULT_OK && data != null) startForegroundService(android.content.Intent(this,CaptureService::class.java).putExtra("result",resultCode).putExtra("data",data))
  }
 }
