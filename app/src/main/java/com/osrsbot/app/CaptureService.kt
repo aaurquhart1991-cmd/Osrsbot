@@ -51,7 +51,7 @@ class CaptureService : Service() {
   if(data == null) { stopSelf(); return START_NOT_STICKY }
   try {
    for(name in listOf("axe","logs")) {
-    runCatching { assets.open("references/$name.png").use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.let { references.add(ItemRecognizer.Reference(name,it)) } } }
+    runCatching { (if(java.io.File(filesDir,"$name.png").exists()) openFileInput("$name.png") else assets.open("references/$name.png")).use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.let { references.add(ItemRecognizer.Reference(name,it)) } } }
    }
    projection = getSystemService(MediaProjectionManager::class.java).getMediaProjection(intent.getIntExtra("result",0),data)
    projection?.registerCallback(object: MediaProjection.Callback(){ override fun onStop(){ stopSelf() } },handler)
