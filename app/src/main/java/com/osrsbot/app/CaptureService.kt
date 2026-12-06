@@ -24,6 +24,7 @@ class CaptureService : Service() {
  @Volatile private var inventoryMode = false
  private val references = mutableListOf<ItemRecognizer.Reference>()
  private var lastScan = 0L
+ @Volatile private var scanInterval = 3000L
  @Volatile private var worldMode = false
  private val worldReferences = mutableMapOf<String,android.graphics.Bitmap>()
  private val tracker = SessionTracker()
@@ -72,7 +73,7 @@ class CaptureService : Service() {
     if(!stopping) runCatching {
      source.acquireLatestImage()?.use { image ->
       val now = SystemClock.elapsedRealtime()
-      if(!paused && now-lastScan>=3000) {
+      if(!paused && now-lastScan>=scanInterval) {
        lastScan=now
        frames++
        val summary=FrameAnalyzer.analyze(image)
@@ -93,6 +94,26 @@ class CaptureService : Service() {
     panel.addView(Button(this).apply { text = "Pause"; setOnClickListener { paused = !paused; analysisHandler.post { tracker.resetBaseline() }; text = if(paused) "Resume" else "Pause"; label?.text = if(paused) "Paused" else "Capture active" } })
     panel.addView(Button(this).apply { text = "Stop"; setOnClickListener { stopSelf() } })
     val params = WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; y = 100 }
+    val header = TextView(this).apply { text = "OSRS Assistant · Drag"; setTextColor(-1); setPadding(12,16,12,16) }
+    panel.addView(header,0)
+    val interval = Button(this).apply { text = "Scan: 3s"; setOnClickListener { scanInterval = when(scanInterval) { 3000L -> 5000L; 5000L -> 10000L; else -> 3000L }; text = "Scan: " + scanInterval/1000 + "s" } }
+    panel.addView(interval)
+    val collapse = Button(this).apply { text = "Collapse" }
+    panel.addView(collapse,1)
+    collapse.setOnClickListener {
+     val hide = collapse.text == "Collapse"
+     for(i in 2 until panel.childCount) panel.getChildAt(i).visibility = if(hide) View.GONE else View.VISIBLE
+     collapse.text = if(hide) "Expand" else "Collapse"
+    }
+    var initialX=0; var initialY=0; var touchX=0f; var touchY=0f
+    header.setOnTouchListener { _, event ->
+     when(event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> { initialX=params.x; initialY=params.y; touchX=event.rawX; touchY=event.rawY; true }
+      MotionEvent.ACTION_MOVE -> { params.x=(initialX-(event.rawX-touchX).toInt()).coerceIn(0,maxOf(0,metrics.widthPixels-panel.width)); params.y=(initialY+(event.rawY-touchY).toInt()).coerceIn(0,maxOf(0,metrics.heightPixels-panel.height)); wm.updateViewLayout(panel,params); true }
+      MotionEvent.ACTION_UP -> true
+      else -> false
+     }
+    }
     wm.addView(panel,params); overlay = panel
    }
   } catch(e: Exception) { stopSelf() }
