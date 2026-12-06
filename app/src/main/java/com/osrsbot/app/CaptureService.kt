@@ -21,9 +21,11 @@ class CaptureService : Service() {
  private var inventoryMode = false
  private val references = mutableListOf<ItemRecognizer.Reference>()
  private var lastScan = 0L
+ private var worldMode = false
+ private val worldReferences = mutableMapOf<String,android.graphics.Bitmap>()
  private val tracker = SessionTracker()
  private fun scanItems(image: android.media.Image): String {
-  if(references.isEmpty()) return "No reference images installed"
+  if(references.isEmpty() && !worldMode) return "No reference images installed"
   val plane = image.planes[0]
   if(plane.pixelStride != 4) return "Unsupported capture format"
   val padded = android.graphics.Bitmap.createBitmap(plane.rowStride/4,image.height,android.graphics.Bitmap.Config.ARGB_8888)
@@ -32,6 +34,7 @@ class CaptureService : Service() {
    padded.copyPixelsFromBuffer(plane.buffer)
    val frame = android.graphics.Bitmap.createBitmap(padded,0,0,image.width,image.height)
    try {
+    if(worldMode) { val observations = ResourceRecognizer.inspect(frame,worldReferences["tree"],worldReferences["stump"]); return if(worldReferences.isEmpty()) "Import tree references first" else if(observations.isEmpty()) "No confident resource match" else observations.joinToString("\n") { it.label + ": " + (it.similarity*100).toInt() + "%" } }
     val slots = ItemRecognizer.recognize(frame,references)
     val progress = tracker.update(slots,"logs")
     return ItemRecognizer.counts(slots).entries.joinToString("\n") { it.key + ": " + it.value } + "\nUnknown: " + progress.unknown + "\nObserved log increases: " + progress.observedIncreases + "\nSession: " + progress.seconds + "s\n" + if(progress.recognized == 28) "All slots recognized" else "Inventory capacity unverified"
@@ -55,18 +58,20 @@ class CaptureService : Service() {
    for(name in listOf("axe","logs")) {
     runCatching { (if(java.io.File(filesDir,"$name.png").exists()) openFileInput("$name.png") else assets.open("references/$name.png")).use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.let { references.add(ItemRecognizer.Reference(name,it)) } } }
    }
+   for(name in listOf("tree","stump")) { runCatching { openFileInput("$name.png").use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.let { worldReferences[name]=it } } } }
    projection = getSystemService(MediaProjectionManager::class.java).getMediaProjection(intent.getIntExtra("result",0),data)
    projection?.registerCallback(object: MediaProjection.Callback(){ override fun onStop(){ stopSelf() } },handler)
    val wm = getSystemService(WindowManager::class.java)
    val metrics = android.util.DisplayMetrics()
    wm.defaultDisplay.getRealMetrics(metrics)
    reader = ImageReader.newInstance(metrics.widthPixels,metrics.heightPixels,PixelFormat.RGBA_8888,2)
-   reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { if(!paused) { frames++; if(frames % 30L == 1L) { val summary = FrameAnalyzer.analyze(it); val slots = if(inventoryMode) InventoryAnalyzer.sample(it) else emptyList(); label?.text = "Frames: $frames\nGreen: ${summary.greenPercent}%\nGray: ${summary.grayPercent}%\nBlue: ${summary.bluePercent}%" + if(inventoryMode) "\nSlots sampled: ${slots.size}\nMean contrast: ${slots.map { s -> s.contrast }.average().toInt()}" else ""; if(inventoryMode && SystemClock.elapsedRealtime()-lastScan>3000) { lastScan=SystemClock.elapsedRealtime(); val result=runCatching { scanItems(it) }.getOrDefault("Recognition unavailable"); label?.append("\n"+result) } } } } },handler)
+   reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { if(!paused) { frames++; if(frames % 30L == 1L) { val summary = FrameAnalyzer.analyze(it); val slots = if(inventoryMode) InventoryAnalyzer.sample(it) else emptyList(); label?.text = "Frames: $frames\nGreen: ${summary.greenPercent}%\nGray: ${summary.grayPercent}%\nBlue: ${summary.bluePercent}%" + if(inventoryMode) "\nSlots sampled: ${slots.size}\nMean contrast: ${slots.map { s -> s.contrast }.average().toInt()}" else ""; if((inventoryMode || worldMode) && SystemClock.elapsedRealtime()-lastScan>3000) { lastScan=SystemClock.elapsedRealtime(); val result=runCatching { scanItems(it) }.getOrDefault("Recognition unavailable"); label?.append("\n"+result) } } } } },handler)
    display = projection?.createVirtualDisplay("Local capture",metrics.widthPixels,metrics.heightPixels,metrics.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,handler)
    if(Settings.canDrawOverlays(this)) {
     val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8,8,8,8); setBackgroundColor(0xdd222222.toInt()) }
     label = TextView(this).apply { text = "Capture active"; setTextColor(-1) }
     panel.addView(label)
+    panel.addView(Button(this).apply { text = "World scan off"; setOnClickListener { worldMode = !worldMode; text = if(worldMode) "World scan on" else "World scan off" } })
     panel.addView(Button(this).apply { text = "Inventory scan off"; setOnClickListener { inventoryMode = !inventoryMode; tracker.resetBaseline(); text = if(inventoryMode) "Inventory scan on" else "Inventory scan off" } })
     panel.addView(Button(this).apply { text = "Pause"; setOnClickListener { paused = !paused; tracker.resetBaseline(); text = if(paused) "Resume" else "Pause"; label?.text = if(paused) "Paused" else "Capture active" } })
     panel.addView(Button(this).apply { text = "Stop"; setOnClickListener { stopSelf() } })
@@ -79,6 +84,7 @@ class CaptureService : Service() {
  override fun onDestroy() {
   overlay?.let { getSystemService(WindowManager::class.java).removeView(it) }; overlay = null
   display?.release(); reader?.close(); projection?.stop(); projection = null
+  worldReferences.values.forEach { it.recycle() }; worldReferences.clear()
   references.forEach { it.bitmap.recycle() }; references.clear()
   super.onDestroy()
  }
