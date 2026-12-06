@@ -40,8 +40,9 @@ class CaptureService : Service() {
    try {
     if(worldMode) { val observations = ResourceRecognizer.inspect(frame,worldReferences["tree"],worldReferences["stump"]); return if(worldReferences.isEmpty()) "Import tree references first" else if(observations.isEmpty()) "No confident resource match" else observations.joinToString("\n") { it.label + ": " + (it.similarity*100).toInt() + "%" } }
     val slots = ItemRecognizer.recognize(frame,references)
+    if(slots.size != 28) return "Inventory scan requires landscape capture"
     val progress = tracker.update(slots,"logs")
-    return ItemRecognizer.counts(slots).entries.joinToString("\n") { it.key + ": " + it.value } + "\nUnknown: " + progress.unknown + "\nObserved log increases: " + progress.observedIncreases + "\nSession: " + progress.seconds + "s\n" + if(progress.recognized == 28) "28 item matches — check inventory" else "Inventory capacity unknown — check manually"
+    return ItemRecognizer.counts(slots).entries.joinToString("\n") { it.key + ": " + it.value } + "\nMatched slots: " + progress.recognized + "/28\nUnverified slots: " + progress.unknown + "\nObserved log increases: " + progress.observedIncreases + "\nSession: " + progress.seconds + "s\n" + if(progress.recognized == 28) "All 28 slots matched — verify manually" else "Unverified slots may be empty or other items"
    } finally { if(frame !== padded) frame.recycle() }
   } finally { padded.recycle() }
  }
