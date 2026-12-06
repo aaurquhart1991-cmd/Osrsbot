@@ -33,6 +33,16 @@ class MainActivity : Activity() {
    val message=names.joinToString("\n") { name -> "$name: " + if(java.io.File(filesDir,"$name.png").exists()) "Imported" else "Missing" }
    android.app.AlertDialog.Builder(this).setTitle("Reference checklist").setMessage(message + "\n\nUse tightly cropped images from your landscape game screen. Restart capture after importing.").setPositiveButton("OK",null).show()
   }
+  button("Select tree species") {
+   val species=arrayOf("Normal","Oak","Willow","Maple","Yew","Magic","Redwood","Teak","Mahogany")
+   val prefs=getSharedPreferences("tree_targets",MODE_PRIVATE)
+   val selected=species.indexOf(prefs.getString("species","Normal")).coerceAtLeast(0)
+   android.app.AlertDialog.Builder(this).setTitle("Woodcutting tree species").setSingleChoiceItems(species,selected) { dialog, which ->
+    prefs.edit().putString("species",species[which]).apply()
+    Toast.makeText(this,"Selected: "+species[which],Toast.LENGTH_SHORT).show()
+    dialog.dismiss()
+   }.setNegativeButton("Cancel",null).show()
+  }
   button("Manage tree targets") {
    val prefs=getSharedPreferences("tree_targets",MODE_PRIVATE)
    val targets=prefs.getString("names","")!!.split("\n").filter { it.isNotBlank() }.toMutableList()
