@@ -37,7 +37,7 @@ class CaptureService : Service() {
    val metrics = android.util.DisplayMetrics()
    wm.defaultDisplay.getRealMetrics(metrics)
    reader = ImageReader.newInstance(metrics.widthPixels,metrics.heightPixels,PixelFormat.RGBA_8888,2)
-   reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { if(!paused) { frames++; if(frames % 30L == 1L) label?.text = "Frames: $frames" } } },handler)
+   reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { if(!paused) { frames++; if(frames % 30L == 1L) { val summary = FrameAnalyzer.analyze(it); label?.text = "Frames: $frames\nGreen: ${summary.greenPercent}%\nGray: ${summary.grayPercent}%\nBlue: ${summary.bluePercent}%" } } } },handler)
    display = projection?.createVirtualDisplay("Local capture",metrics.widthPixels,metrics.heightPixels,metrics.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,handler)
    if(Settings.canDrawOverlays(this)) {
     val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8,8,8,8); setBackgroundColor(0xdd222222.toInt()) }
