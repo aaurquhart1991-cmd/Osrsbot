@@ -60,8 +60,8 @@ class CaptureService : Service() {
   val data = intent?.getParcelableExtra<Intent>("data")
   if(data == null) { stopSelf(); return START_NOT_STICKY }
   try {
-   for(name in listOf("axe","logs")) {
-    runCatching { (if(java.io.File(filesDir,"$name.png").exists()) openFileInput("$name.png") else assets.open("references/$name.png")).use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.let { references.add(ItemRecognizer.Reference(name,it)) } } }
+   for(name in listOf("axe","logs","logs2")) {
+    runCatching { (if(java.io.File(filesDir,"$name.png").exists()) openFileInput("$name.png") else assets.open("references/$name.png")).use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.let { references.add(ItemRecognizer.Reference(if(name=="logs2") "logs" else name,it)) } } }
    }
    for(name in listOf("tree","stump")) { runCatching { openFileInput("$name.png").use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.let { worldReferences[name]=it } } } }
    projection = getSystemService(MediaProjectionManager::class.java).getMediaProjection(intent.getIntExtra("result",0),data)
