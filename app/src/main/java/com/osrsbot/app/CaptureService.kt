@@ -41,7 +41,7 @@ class CaptureService : Service() {
     if(worldMode) { val observations = ResourceRecognizer.inspect(frame,worldReferences["tree"],worldReferences["stump"]); return if(worldReferences.isEmpty()) "Import tree references first" else if(observations.isEmpty()) "No confident resource match" else observations.joinToString("\n") { it.label + ": " + (it.similarity*100).toInt() + "%" } }
     val slots = ItemRecognizer.recognize(frame,references)
     val progress = tracker.update(slots,"logs")
-    return ItemRecognizer.counts(slots).entries.joinToString("\n") { it.key + ": " + it.value } + "\nUnknown: " + progress.unknown + "\nObserved log increases: " + progress.observedIncreases + "\nSession: " + progress.seconds + "s\n" + if(progress.recognized == 28) "All slots recognized" else "Inventory capacity unverified"
+    return ItemRecognizer.counts(slots).entries.joinToString("\n") { it.key + ": " + it.value } + "\nUnknown: " + progress.unknown + "\nObserved log increases: " + progress.observedIncreases + "\nSession: " + progress.seconds + "s\n" + if(progress.recognized == 28) "28 item matches — check inventory" else "Inventory capacity unknown — check manually"
    } finally { if(frame !== padded) frame.recycle() }
   } finally { padded.recycle() }
  }
@@ -52,6 +52,7 @@ class CaptureService : Service() {
  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
   if(intent?.action == "stop") { stopSelf(); return START_NOT_STICKY }
   if(projection != null) return START_NOT_STICKY
+  scanInterval = getSharedPreferences("assistant",MODE_PRIVATE).getLong("scanInterval",3000L).coerceIn(3000L,10000L)
   val manager = getSystemService(NotificationManager::class.java)
   manager.createNotificationChannel(NotificationChannel("capture","Screen capture",NotificationManager.IMPORTANCE_LOW))
   val stop = PendingIntent.getService(this,1,Intent(this,CaptureService::class.java).setAction("stop"),PendingIntent.FLAG_IMMUTABLE)
@@ -96,7 +97,7 @@ class CaptureService : Service() {
     val params = WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.END; y = 100 }
     val header = TextView(this).apply { text = "OSRS Assistant · Drag"; setTextColor(-1); setPadding(12,16,12,16) }
     panel.addView(header,0)
-    val interval = Button(this).apply { text = "Scan: 3s"; setOnClickListener { scanInterval = when(scanInterval) { 3000L -> 5000L; 5000L -> 10000L; else -> 3000L }; text = "Scan: " + scanInterval/1000 + "s" } }
+    val interval = Button(this).apply { text = "Scan: " + scanInterval/1000 + "s"; setOnClickListener { scanInterval = when(scanInterval) { 3000L -> 5000L; 5000L -> 10000L; else -> 3000L }; getSharedPreferences("assistant",MODE_PRIVATE).edit().putLong("scanInterval",scanInterval).apply(); text = "Scan: " + scanInterval/1000 + "s" } }
     panel.addView(interval)
     val collapse = Button(this).apply { text = "Collapse" }
     panel.addView(collapse,1)
