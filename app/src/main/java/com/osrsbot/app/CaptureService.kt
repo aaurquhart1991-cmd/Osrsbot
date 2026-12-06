@@ -19,6 +19,24 @@ class CaptureService : Service() {
  private var frames = 0L
  private var paused = false
  private var inventoryMode = false
+ private val references = mutableListOf<ItemRecognizer.Reference>()
+ private var lastScan = 0L
+ private fun scanItems(image: android.media.Image): String {
+  if(references.isEmpty()) return "No reference images installed"
+  val plane = image.planes[0]
+  if(plane.pixelStride != 4) return "Unsupported capture format"
+  val padded = android.graphics.Bitmap.createBitmap(plane.rowStride/4,image.height,android.graphics.Bitmap.Config.ARGB_8888)
+  try {
+   plane.buffer.rewind()
+   padded.copyPixelsFromBuffer(plane.buffer)
+   val frame = android.graphics.Bitmap.createBitmap(padded,0,0,image.width,image.height)
+   try {
+    val slots = ItemRecognizer.recognize(frame,references)
+    return ItemRecognizer.counts(slots).entries.joinToString("\n") { it.key + ": " + it.value } + "\nUnknown: " + slots.count { it.name == null }
+   } finally { if(frame !== padded) frame.recycle() }
+  } finally { padded.recycle() }
+ }
+
  private var label: TextView? = null
  private val handler = Handler(Looper.getMainLooper())
  override fun onBind(intent: Intent?) = null
@@ -32,13 +50,16 @@ class CaptureService : Service() {
   val data = intent?.getParcelableExtra<Intent>("data")
   if(data == null) { stopSelf(); return START_NOT_STICKY }
   try {
+   for(name in listOf("axe","logs")) {
+    runCatching { assets.open("references/$name.png").use { stream -> android.graphics.BitmapFactory.decodeStream(stream)?.let { references.add(ItemRecognizer.Reference(name,it)) } } }
+   }
    projection = getSystemService(MediaProjectionManager::class.java).getMediaProjection(intent.getIntExtra("result",0),data)
    projection?.registerCallback(object: MediaProjection.Callback(){ override fun onStop(){ stopSelf() } },handler)
    val wm = getSystemService(WindowManager::class.java)
    val metrics = android.util.DisplayMetrics()
    wm.defaultDisplay.getRealMetrics(metrics)
    reader = ImageReader.newInstance(metrics.widthPixels,metrics.heightPixels,PixelFormat.RGBA_8888,2)
-   reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { if(!paused) { frames++; if(frames % 30L == 1L) { val summary = FrameAnalyzer.analyze(it); val slots = if(inventoryMode) InventoryAnalyzer.sample(it) else emptyList(); label?.text = "Frames: $frames\nGreen: ${summary.greenPercent}%\nGray: ${summary.grayPercent}%\nBlue: ${summary.bluePercent}%" + if(inventoryMode) "\nSlots sampled: ${slots.size}\nMean contrast: ${slots.map { s -> s.contrast }.average().toInt()}" else "" } } } },handler)
+   reader?.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { if(!paused) { frames++; if(frames % 30L == 1L) { val summary = FrameAnalyzer.analyze(it); val slots = if(inventoryMode) InventoryAnalyzer.sample(it) else emptyList(); label?.text = "Frames: $frames\nGreen: ${summary.greenPercent}%\nGray: ${summary.grayPercent}%\nBlue: ${summary.bluePercent}%" + if(inventoryMode) "\nSlots sampled: ${slots.size}\nMean contrast: ${slots.map { s -> s.contrast }.average().toInt()}" else ""; if(inventoryMode && SystemClock.elapsedRealtime()-lastScan>3000) { lastScan=SystemClock.elapsedRealtime(); val result=runCatching { scanItems(it) }.getOrDefault("Recognition unavailable"); label?.append("\n"+result) } } } } },handler)
    display = projection?.createVirtualDisplay("Local capture",metrics.widthPixels,metrics.heightPixels,metrics.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader?.surface,null,handler)
    if(Settings.canDrawOverlays(this)) {
     val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8,8,8,8); setBackgroundColor(0xdd222222.toInt()) }
@@ -56,6 +77,7 @@ class CaptureService : Service() {
  override fun onDestroy() {
   overlay?.let { getSystemService(WindowManager::class.java).removeView(it) }; overlay = null
   display?.release(); reader?.close(); projection?.stop(); projection = null
+  references.forEach { it.bitmap.recycle() }; references.clear()
   super.onDestroy()
  }
 }
