@@ -25,6 +25,8 @@ class MainActivity : Activity() {
   button("Stop screen capture") { stopService(android.content.Intent(this,CaptureService::class.java)) }
   button("Import axe reference") { importReference(51) }
   button("Import logs reference") { importReference(52) }
+  button("Import standing tree reference") { importReference(53) }
+  button("Import stump reference") { importReference(54) }
   setContentView(ScrollView(this).apply { addView(layout) })
  }
  private fun importReference(code:Int) {
@@ -32,9 +34,9 @@ class MainActivity : Activity() {
  }
  override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
   super.onActivityResult(requestCode,resultCode,data)
-  if(requestCode in 51..52 && resultCode == RESULT_OK) {
+  if(requestCode in 51..54 && resultCode == RESULT_OK) {
    val uri=data?.data ?: return
-   val name=if(requestCode==51) "axe" else "logs"
+   val name=when(requestCode){51 -> "axe"; 52 -> "logs"; 53 -> "tree"; else -> "stump"}
    val ok=runCatching {
     val bitmap=contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("Invalid image")
     try {
