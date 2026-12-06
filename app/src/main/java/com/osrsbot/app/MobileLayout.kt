@@ -11,6 +11,6 @@ object MobileLayout {
  fun worldSample(w:Int,h:Int) = rect(w,h,440,215,1100,690)
  fun slot(w:Int,h:Int,index:Int): Point {
   require(index in 0..27)
-  return Point((1167+(index%4)*58)*w/referenceWidth,(365+(index/4)*50)*h/referenceHeight)
+  return Point(((1167+(index%4)*58.5)*w/referenceWidth).toInt(),((365+(index/4)*50.5)*h/referenceHeight).toInt())
  }
 }
