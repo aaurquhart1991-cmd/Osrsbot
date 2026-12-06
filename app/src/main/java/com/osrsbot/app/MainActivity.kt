@@ -26,9 +26,10 @@ class MainActivity : Activity() {
   button("Import axe reference") { importReference(51) }
   button("Import logs reference") { importReference(52) }
   button("Import standing tree reference") { importReference(53) }
+  button("Import second log reference") { importReference(55) }
   button("Import stump reference") { importReference(54) }
   button("Reference image status") {
-   val names=listOf("axe","logs","tree","stump")
+   val names=listOf("axe","logs","logs2","tree","stump")
    val message=names.joinToString("\n") { name -> "$name: " + if(java.io.File(filesDir,"$name.png").exists()) "Imported" else "Missing" }
    android.app.AlertDialog.Builder(this).setTitle("Reference checklist").setMessage(message + "\n\nUse tightly cropped images from your landscape game screen. Restart capture after importing.").setPositiveButton("OK",null).show()
   }
@@ -39,9 +40,9 @@ class MainActivity : Activity() {
  }
  override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
   super.onActivityResult(requestCode,resultCode,data)
-  if(requestCode in 51..54 && resultCode == RESULT_OK) {
+  if(requestCode in 51..55 && resultCode == RESULT_OK) {
    val uri=data?.data ?: return
-   val name=when(requestCode){51 -> "axe"; 52 -> "logs"; 53 -> "tree"; else -> "stump"}
+   val name=when(requestCode){51 -> "axe"; 52 -> "logs"; 53 -> "tree"; 55 -> "logs2"; else -> "stump"}
    val ok=runCatching {
     val bitmap=contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: error("Invalid image")
     try {
