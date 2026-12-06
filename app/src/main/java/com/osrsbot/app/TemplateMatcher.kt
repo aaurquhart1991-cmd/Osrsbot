@@ -9,8 +9,9 @@ object TemplateMatcher {
   if(!area.intersect(0,0,frame.width,frame.height) || w > area.width() || h > area.height()) return null
   val step = maxOf(1,minOf(w,h)/8)
   val sample = maxOf(1,minOf(w,h)/12)
-  val pixels = IntArray(frame.width*frame.height)
-  frame.getPixels(pixels,0,frame.width,0,0,frame.width,frame.height)
+  val stride = area.width()
+  val pixels = IntArray(stride*area.height())
+  frame.getPixels(pixels,0,stride,area.left,area.top,stride,area.height())
   val reference = IntArray(w*h)
   template.getPixels(reference,0,w,0,0,w,h)
   var best: Match? = null
@@ -20,11 +21,11 @@ object TemplateMatcher {
     for(ty in 0 until h step sample) for(tx in 0 until w step sample) {
      val a = reference[ty*w+tx]
      if((a ushr 24)<128) continue
-     val b = pixels[(y+ty)*frame.width+x+tx]
+     val b = pixels[(y+ty-area.top)*stride+x+tx-area.left]
      error += kotlin.math.abs((a shr 16 and 255)-(b shr 16 and 255)) + kotlin.math.abs((a shr 8 and 255)-(b shr 8 and 255)) + kotlin.math.abs((a and 255)-(b and 255))
      count++
     }
-    if(count == 0) continue
+    if(count < 8) continue
     val score = 1f-error.toFloat()/(count*765f)
     if(score >= threshold && score > (best?.similarity ?: -1f)) best = Match(Rect(x,y,x+w,y+h),score)
    }
